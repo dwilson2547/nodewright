@@ -232,7 +232,7 @@ of editor polish.
    workspace) → schematic symbols, wiring and colour by net (0.16.0-0.18.0, removed in 0.24.0,
    §15) → ✅ manual edge waypoints (0.19.0, §18) → organisations (built in 0.20.0-0.21.0, removed
    in 0.22.0, §19).
-6. **Next** (✅ user, 2026-12-06): perfboard boards, §20.
+6. Perfboard boards (§20): planned and parked 2026-12-06 in favour of KiCad.
 7. **Stretch:** marketplace (§11.5), custom roles.
 
 Full MCP OAuth (§6.2) was pulled forward and shipped as 0.3.0 (✅ user asked for browser sign-in).
@@ -645,7 +645,14 @@ name (editor/viewer), read-only links. Migration `0009` drops the org schema; `0
 because production ran them. Don't re-propose orgs or more role machinery.
 
 
-## 20. Perfboard boards 📐
+## 20. Perfboard boards: parked (2026-12-06)
+
+Parked the same day it was planned (✅ user, 2026-12-06): PCB work moves to KiCad, which is the end
+goal (fab-ready output), and a two-layer board removes the single-layer crossing problem the
+optimizer was for. Phase 1 (the audit and removing §15) shipped and stands on its own; phases 2-6
+are not being built. The `perfboard-layout` CLI stays as it is for quick perfboard one-offs. The
+plan is kept below for the record.
+
 
 Proposed and agreed 2026-12-06 (✅ user): a separate board system beside canvases, built from
 the `perfboard-layout` tool, and the §15–17 schematic layer taken out first. The user's picture: a
