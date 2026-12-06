@@ -670,6 +670,10 @@ project calls it through a 33-line loader). It reads a `layout.json`: grid size,
 - Measured 2026-12-06 on the reference board: with all tracks removed, `route` fails at `IMU_INT`;
   with the hand-routed `5V`, `GND` and `3V3_ADO` kept as seeds it routes the other 13 nets and DRC
   passes.
+- Second benchmark, "the sim board" (28×39, 5 custom inline modules, 35 axial parts, 48 nets):
+  with all tracks removed, `route` succeeds from the given placement (639 pads against 635
+  hand-routed). So the router copes on a roomy board and fails on a tight one; placement is the
+  missing piece. Its custom modules already exercise the inline component format.
 
 ### 20.2 Decisions
 
@@ -695,7 +699,8 @@ project calls it through a 33-line loader). It reads a `layout.json`: grid size,
    format, DRC (all violations, with locations, plus body overlap) and router, lifted and
    extended with rip-up-and-reroute, jumpers at a cost, and a placement search over anchors and
    rotations (locked parts and edge constraints respected). Acceptance test: from a scrambled
-   reference-board placement it reaches a layout with no jumpers and no more track than the hand-made one.
+   reference-board placement it reaches a layout with no jumpers and no more track than the hand-made one,
+   and it still routes the sim board.
 3. **Board tabs and API.** A `kind` column on canvases (`canvas` | `board`), so boards get
    revisions, versions, leases, live updates, members and share links unchanged. The board
    format names pins as `part.pin`, not holes, so moving a part keeps its nets; holes are derived.
