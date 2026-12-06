@@ -23,7 +23,6 @@ import {
   useEdgesState,
   useNodesState,
   useReactFlow,
-  useStore,
   type Connection,
   type Edge,
   type Node,
@@ -31,11 +30,10 @@ import {
 import { api, ApiError, CLIENT_ID, isMine, releaseOnUnload, type CanvasEvent, type Icon, type JsonCanvas, type SchemaParse, type Lease, type Template } from "./api";
 import { ICON_DRAG_TYPE } from "./icons";
 import { DRAG_TYPE, Palette } from "./Palette";
-import { endFields, flipped, orient, orientationOf, portsOf, turned, type Orientation, type Port } from "./ports";
+import { endFields, portsOf, type Port } from "./ports";
 import { PortsPanel } from "./PortsPanel";
 import { HistoryPanel, when } from "./HistoryPanel";
 import { ReadOnlyFlow } from "./ReadOnlyFlow";
-import { isWireEdge, wireKey } from "./wires";
 import {
   PRESETS,
   edgeEnds,
@@ -46,9 +44,9 @@ import {
   type CEdge,
   type CNode,
 } from "./canvasMapping";
-import { isSymbol, netName, nodeTypes, ReadOnly, SchemaOps, SelectedNet } from "./nodes";
+import { nodeTypes, ReadOnly, SchemaOps } from "./nodes";
 import { formatForFile, SAMPLES, SCHEMA_FORMATS, type SchemaFormat } from "./schema";
-import { NetColours, RoutedEdge, Waypoints, type WaypointEditor } from "./edges";
+import { RoutedEdge, Waypoints, type WaypointEditor } from "./edges";
 import { waypointsOf, type Pt } from "./routing";
 import { Markers } from "./markers";
 import { canvasFile, TabLinksContext } from "./tablinks";
@@ -58,7 +56,6 @@ import {
 } from "./styles";
 
 const edgeTypes = { routed: RoutedEdge };
-const NET_PORT: Port = { id: "net", side: "left", at: 0.5 };
 
 function Pick({ title, options, value, onChange }: {
   title: string; options: Option[]; value: string; onChange: (v: string) => void;
@@ -165,9 +162,6 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
   const [tplReload, setTplReload] = useState(0);
   const [portsOpen, setPortsOpen] = useState(false);
   const [head, setHead] = useState(0);
-  // The document's colorByNet (design §17); kept in `extra` like other top-level keys.
-  const [colorByNet, setColorByNet] = useState(false);
-  const hasWires = useStore(wireKey) !== "";
   const [previewed, setPreview] = useState<Preview | null>(null);
   const preview = historyOpen ? previewed : null; // closing the panel ends the preview
   const otherLease = lease && !isMine(lease) ? lease : null;
@@ -210,7 +204,6 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
 
   const apply = useCallback((doc: JsonCanvas) => {
     extra.current = splitDoc(doc);
-    setColorByNet(doc.colorByNet === true);
     const f = toFlow(doc);
     setNodes(f.nodes);
     setEdges(f.edges);
@@ -596,26 +589,24 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
   const placeIcon = (icon: Icon, at?: { x: number; y: number }) => {
     const iconFields = (raw: Record<string, any>) => {
       const next: Record<string, any> = withAttr({ ...raw, icon: icon.file }, "iconColors", icon.tinted ? "" : "original");
-      if (icon.ports.length && !portsOf(raw).length) next.ports = orient(icon.ports, orientationOf(raw));
+      if (icon.ports.length && !portsOf(raw).length) next.ports = icon.ports;
       return next;
     };
-    // An icon with ports is a symbol (a schematic part, design §15): no border,
-    // the caption under it, and square, so its pins sit where its leads end.
-    // Symbols always make a new node; plain icons can go on the selected text box.
-    const symbol = icon.ports.length > 0;
-    const target = !at && !symbol && selNodes.length === 1 && selEdges.length === 0
-      && selNodes[0].data.raw.type === "text" && !selNodes[0].data.raw.icon ? selNodes[0] : null;
+    const target = !at && selNodes.length === 1 && selEdges.length === 0 && selNodes[0].data.raw.type === "text"
+      && !selNodes[0].data.raw.icon ? selNodes[0] : null;
     if (target) {
       setNodes((ns) => ns.map((n) => (n.id === target.id ? { ...n, data: { raw: iconFields(n.data.raw) } } : n)));
       return;
     }
-    const side = symbol ? icon.size ?? 80 : 120;
-    const [w, h] = [side, side];
+    // An icon with ports: no caption or border, and square, so its ports sit
+    // where the drawing's edges are.
+    const pinned = icon.ports.length > 0;
+    const [w, h] = pinned ? [80, 80] : [120, 120];
     const pos = at ? { x: at.x - w / 2, y: at.y - h / 2 } : freeSpot(w, h);
     let raw = iconFields({
-      id: newId(), type: "text", text: symbol ? "" : icon.name, x: snapTo(pos.x), y: snapTo(pos.y), width: w, height: h,
+      id: newId(), type: "text", text: pinned ? "" : icon.name, x: snapTo(pos.x), y: snapTo(pos.y), width: w, height: h,
     });
-    if (symbol) raw = withAttr(raw, "border", "invisible");
+    if (pinned) raw = withAttr(raw, "border", "invisible");
     const node: CNode = {
       id: raw.id, type: "text", position: { x: raw.x, y: raw.y }, width: w, height: h, zIndex: 1, data: { raw }, selected: true,
     };
@@ -800,10 +791,8 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
 
   const onConnect = useCallback((c: Connection) => {
     const raw = ends(c, { id: newId() });
-    // A wire between schematic parts has no arrowhead (wires.ts).
-    if (isWireEdge(raw, flow.getNode(c.source)?.data.raw, flow.getNode(c.target)?.data.raw)) raw.toEnd = "none";
     setEdges((es) => addEdge({ ...c, id: raw.id, data: { raw }, ...edgeVisual(raw) }, es));
-  }, [setEdges, ends, flow]);
+  }, [setEdges, ends]);
 
   const onReconnect = useCallback((old: Edge, c: Connection) => {
     setEdges((es) => {
@@ -940,51 +929,6 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
   const setNodeAttr = (key: string, value: string, only?: (n: CNode) => boolean) => {
     const ids = new Set(selNodes.filter((n) => !only || only(n)).map((n) => n.id));
     setNodes((ns) => ns.map((n) => ids.has(n.id) ? { ...n, data: { raw: withAttr(n.data.raw, key, value) } } : n));
-    // A net label's one pin is its point (design §15).
-    if (key === "shape" && value === "net") {
-      for (const n of selNodes) if (ids.has(n.id) && !portsOf(n.data.raw).length) setPorts(n.id, [{ ...NET_PORT }], undefined, withAttr(n.data.raw, "shape", "net"));
-    }
-  };
-
-  // Turn or flip the selected symbols (and flip net labels) on screen; their
-  // ports move with them and their wires follow (ports.ts turned/flipped).
-  const reorient = (how: (o: Orientation, ps: Port[]) => [Orientation, Port[]]) => {
-    for (const n of selNodes) {
-      const net = attr(n.data.raw, "shape") === "net" && how === flipped;
-      if (!isSymbol(n.data.raw) && !net) continue;
-      const [o, ps] = how(orientationOf(n.data.raw), portsOf(n.data.raw));
-      let raw = withAttr(n.data.raw, "rotate", o.rotate ? String(o.rotate) : "");
-      raw = withAttr(raw, "mirror", o.mirror ? "horizontal" : "");
-      setPorts(n.id, ps, undefined, raw);
-    }
-  };
-
-  // Colour by net is a document setting, so share links and renders match;
-  // turning it on or off is one undo step and saves like any edit.
-  const toggleNetColours = (on: boolean) => {
-    const before = serialize();
-    if (before !== current.current) undo.current.push(current.current);
-    const { colorByNet: _, ...rest } = extra.current;
-    extra.current = on ? { ...rest, colorByNet: true } : rest;
-    setColorByNet(on);
-    undo.current.push(before);
-    redo.current = [];
-    current.current = serialize();
-    void save();
-  };
-
-  const addNetLabel = () => {
-    const name = prompt("Net name", "VCC")?.trim();
-    if (!name) return;
-    const [w, h] = [Math.max(60, 24 + name.length * 9), 30];
-    const pos = freeSpot(w, h);
-    const raw = withAttr(withAttr({
-      id: newId(), type: "text", text: name, x: snapTo(pos.x), y: snapTo(pos.y), width: w, height: h, ports: [{ ...NET_PORT }],
-    }, "shape", "net"), "textAlign", "center");
-    const node: CNode = {
-      id: raw.id, type: "text", position: { x: raw.x, y: raw.y }, width: w, height: h, zIndex: 1, data: { raw }, selected: true,
-    };
-    setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), node]);
   };
 
   const setEdgeAttr = (key: string, value: string) => {
@@ -1055,19 +999,11 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
   const oneNode = selNodes.length === 1 && selEdges.length === 0 ? selNodes[0] : null;
   const nodeRaws = selNodes.map((n) => n.data.raw);
   const textRaws = nodeRaws.filter((r) => r.type === "text");
-  const symbolCount = nodeRaws.filter(isSymbol).length;
-  const netLabelCount = textRaws.filter((r) => attr(r, "shape") === "net").length;
-  // One net label selected: the others on its net light up, and the toolbar counts them.
-  const net = oneNode && attr(oneNode.data.raw, "shape") === "net" ? netName(oneNode.data.raw) : null;
-  const netCount = net === null ? 0
-    : nodes.filter((n) => attr(n.data.raw, "shape") === "net" && netName(n.data.raw) === net).length;
   const edgeRaws = selEdges.map((e) => e.data!.raw);
 
   return (
     <ReadOnly.Provider value={readOnly}>
     <SchemaOps.Provider value={readOnly ? null : applySchema}>
-    <SelectedNet.Provider value={net}>
-    <NetColours.Provider value={colorByNet}>
     <Waypoints.Provider value={readOnly ? null : waypointEditor}>
     <div className={"editor" + (readOnly ? " readonly" : "") + (paletteOpen && !preview ? " with-palette" : "")
       + (historyOpen ? " with-history" : "") + (dropping ? " drop-files" : "")}
@@ -1145,11 +1081,6 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
           <span className="sep" />
           <button onClick={() => step(undo, redo)} title="Undo (Ctrl+Z)">↶</button>
           <button onClick={() => step(redo, undo)} title="Redo (Ctrl+Shift+Z)">↷</button>
-          {hasWires && (
-            <label className="check" title="Colour each wire by its net (set a wire's own colour to override)">
-              <input type="checkbox" checked={colorByNet} onChange={(e) => toggleNetColours(e.target.checked)} /> Net colours
-            </label>
-          )}
           <span className="sep" />
           <label className="check" title="Snap nodes to the grid while dragging">
             <input type="checkbox" checked={snap.on} onChange={(e) => setSnap({ ...snap, on: e.target.checked })} /> Snap
@@ -1169,13 +1100,10 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
             {textRaws.length > 0 && (
               <>
                 <span className="sep" />
-                {/* A symbol's shape is its drawing, and its caption is centred under it. */}
-                {textRaws.some((r) => !isSymbol(r)) && <>
-                  <Pick title="Shape" options={NODE_SHAPES} value={common(textRaws.filter((r) => !isSymbol(r)), "shape")}
-                    onChange={(v) => setNodeAttr("shape", v, (n) => n.data.raw.type === "text" && !isSymbol(n.data.raw))} />
-                  <Pick title="Text alignment" options={TEXT_ALIGN} value={common(textRaws.filter((r) => !isSymbol(r)), "textAlign")}
-                    onChange={(v) => setNodeAttr("textAlign", v, (n) => n.data.raw.type === "text" && !isSymbol(n.data.raw))} />
-                </>}
+                <Pick title="Shape" options={NODE_SHAPES} value={common(textRaws, "shape")}
+                  onChange={(v) => setNodeAttr("shape", v, (n) => n.data.raw.type === "text")} />
+                <Pick title="Text alignment" options={TEXT_ALIGN} value={common(textRaws, "textAlign")}
+                  onChange={(v) => setNodeAttr("textAlign", v, (n) => n.data.raw.type === "text")} />
                 {textRaws.some((r) => r.icon) && <>
                   <Pick title="Icon colours" options={ICON_COLORS} value={common(textRaws.filter((r) => r.icon), "iconColors")}
                     onChange={(v) => setNodeAttr("iconColors", v, (n) => !!n.data.raw.icon)} />
@@ -1231,18 +1159,6 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
               <button onClick={() => { for (const e of selEdges) waypointEditor.set(e.id, []); }}
                 title="Remove this line's waypoints and route it automatically again">Reset route</button>
             )}
-            {symbolCount + netLabelCount > 0 && (
-              <>
-                <span className="sep" />
-                {symbolCount > 0 && <button onClick={() => reorient(turned)} title="Turn 90° clockwise; wires stay on their pins">⟳ Rotate</button>}
-                <button onClick={() => reorient(flipped)} title="Mirror left to right; wires stay on their pins">⇋ Flip</button>
-              </>
-            )}
-            {net !== null && (
-              <span className="muted" title="Wires on net labels with the same name are connected">
-                net “{oneNode!.data.raw.text}”: {netCount} label{netCount === 1 ? "" : "s"}
-              </span>
-            )}
             {oneNode && (
               <>
                 <span className="sep" />
@@ -1290,8 +1206,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
       {preview && (
         <div className="preview-layer">
           <ReactFlowProvider key={preview.rev}>
-            <ReadOnlyFlow nodes={preview.nodes} edges={preview.edges} colorMode="system"
-              colorByNet={preview.data.colorByNet === true} />
+            <ReadOnlyFlow nodes={preview.nodes} edges={preview.edges} colorMode="system" />
           </ReactFlowProvider>
           <div className="banner preview-banner">
             <span>
@@ -1315,7 +1230,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
       )}
       {paletteOpen && !preview && (
         <Palette editable={!readOnly} reloadKey={tplReload} onInsert={(t) => insertTemplate(t)}
-          onIcon={(i) => placeIcon(i)} onNetLabel={addNetLabel}
+          onIcon={(i) => placeIcon(i)}
           onSavePage={savePage} onClose={() => setPaletteOpen(false)} />
       )}
       {labelEdit && (
@@ -1335,8 +1250,6 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ canvasId
       )}
     </div>
     </Waypoints.Provider>
-    </NetColours.Provider>
-    </SelectedNet.Provider>
     </SchemaOps.Provider>
     </ReadOnly.Provider>
   );

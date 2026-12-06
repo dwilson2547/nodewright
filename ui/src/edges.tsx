@@ -1,6 +1,5 @@
 // One edge type for every edge: picks the path for its pathfindingMethod and
-// steers around the other nodes on the canvas (routing.ts). Wires between
-// schematic parts are routed together instead (wires.ts). An edge with
+// steers around the other nodes on the canvas (routing.ts). An edge with
 // waypoints (design §18) is drawn through them instead of routed.
 import { createContext, memo, useCallback, useContext, useMemo, type PointerEvent as ReactPointerEvent } from "react";
 import {
@@ -13,7 +12,6 @@ import {
   type Pt, type Rect, type Side,
 } from "./routing";
 import { attr, cornerRadius } from "./styles";
-import { wireKey, wiresFor } from "./wires";
 
 // A group's title sits above its box (.nw-group-label: 600 16px, 4px gap).
 const TITLE_H = 26;
@@ -74,9 +72,6 @@ function parse(key: string): [Rect[], Rect[]] {
 // React Flow draws edge labels at 10px; this is the box with its padding.
 const labelBox = (label: unknown): [number, number] =>
   [String(label ?? "").length * 6 + 12, 18];
-
-/** The document's colorByNet: wires take their net's colour unless given one (wires.ts). */
-export const NetColours = createContext(false);
 
 /** How the editor changes an edge's waypoints; null where lines can't be edited. */
 export type WaypointEditor = {
@@ -142,7 +137,6 @@ function WaypointHandles({ id, wps, mids, edit }: { id: string; wps: Pt[]; mids:
 }
 
 export const RoutedEdge = memo((p: EdgeProps<CEdge>) => {
-  const byNet = useContext(NetColours);
   const edit = useContext(Waypoints);
   const raw = p.data?.raw;
   const wps = useMemo(() => waypointsOf(raw), [raw]);
@@ -151,14 +145,11 @@ export const RoutedEdge = memo((p: EdgeProps<CEdge>) => {
   const select = useCallback((s: ReactFlowState) => obstacleKey(s, p.source, p.target),
     [p.source, p.target]);
   const key = useStore(select);
-  const wires = useStore(wireKey);
-  const wire = useMemo(() => wiresFor(wires).get(p.id), [wires, p.id]);
   const { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty } = p;
   const sSide = p.sourcePosition as Side, tSide = p.targetPosition as Side;
 
   // The path, where its label goes, and the middle of each leg (for "+" handles).
   const [path, lx, ly, mids] = useMemo((): [string, number, number, Pt[]] => {
-    if (wire) return [wire.d, wire.label.x, wire.label.y, wire.mids];
     const base = { sourceX: sx, sourceY: sy, targetX: tx, targetY: ty,
       sourcePosition: p.sourcePosition, targetPosition: p.targetPosition };
     const s = { x: sx, y: sy }, t = { x: tx, y: ty };
@@ -197,10 +188,9 @@ export const RoutedEdge = memo((p: EdgeProps<CEdge>) => {
     }
     const [d, x, y] = getBezierPath(base);
     return [d, x, y, [bezierAt(s, sSide, t, tSide, u)]];
-  }, [wire, wps, method, radius, key, sx, sy, tx, ty, sSide, tSide, p.sourcePosition, p.targetPosition, p.label]);
+  }, [wps, method, radius, key, sx, sy, tx, ty, sSide, tSide, p.sourcePosition, p.targetPosition, p.label]);
 
   const width = Number(p.style?.strokeWidth) || 2;
-  const style = wire && byNet && !p.data?.raw?.color ? { ...p.style, stroke: wire.color } : p.style;
   return (
     <>
     {p.selected && <path d={path} className="nw-edge-halo" style={{ strokeWidth: width + 12 }} />}
@@ -222,13 +212,9 @@ export const RoutedEdge = memo((p: EdgeProps<CEdge>) => {
       labelBgBorderRadius={4}
       markerStart={p.markerStart}
       markerEnd={p.markerEnd}
-      style={style}
+      style={p.style}
       interactionWidth={p.interactionWidth}
     />
-    {wire?.dots.map((d) => (
-      <circle key={`${d.x},${d.y}`} className="nw-wire-dot" cx={d.x} cy={d.y} r={width + 1.5}
-        style={{ fill: style?.stroke }} />
-    ))}
     {p.selected && edit && <WaypointHandles id={p.id} wps={wps} mids={mids} edit={edit} />}
     </>
   );

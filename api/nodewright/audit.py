@@ -141,7 +141,9 @@ def run(db, include_revisions: bool = False) -> dict:
 
 
 def _print(report: dict) -> None:
-    docs = ", ".join(f"{n} {k}s" for k, n in sorted(report["documents"].items())) or "no documents"
+    plural = {"canvas": "canvases", "template": "templates", "revision": "revisions"}
+    docs = ", ".join(f"{n} {k if n == 1 else plural[k]}" for k, n in sorted(report["documents"].items()))
+    docs = docs or "no documents"
     print(f"Audited {docs}.")
     print("\nJSON Canvas spec issues:", "none" if not report["spec_issues"] else "")
     for d in report["spec_issues"]:

@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { ConnectionMode, getNodesBounds, getViewportForBounds, ReactFlow, ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import type { CanvasMeta } from "./api";
 import { toFlow, type CEdge, type CNode } from "./canvasMapping";
-import { NetColours, RoutedEdge } from "./edges";
+import { RoutedEdge } from "./edges";
 import { Markers } from "./markers";
 import { nodeTypes, ReadOnly } from "./nodes";
 import { setAttachmentUrl, TabLinksContext } from "./tablinks";
@@ -21,7 +21,7 @@ const exporting = q.get("export") === "1";
 const PAD = 40; // render.PAD
 
 
-type Loaded = { nodes: CNode[]; edges: CEdge[]; tabs: CanvasMeta[]; colorByNet: boolean };
+type Loaded = { nodes: CNode[]; edges: CEdge[]; tabs: CanvasMeta[] };
 
 function imagesSettled(timeoutMs: number): Promise<void> {
   const pending = [...document.images].filter((i) => !i.complete);
@@ -105,7 +105,7 @@ export default function Render() {
   useEffect(() => {
     fetch(`/api/render/${encodeURIComponent(canvasId)}?t=${encodeURIComponent(ticket)}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((j) => setDoc({ ...toFlow(j.data), tabs: j.tabs ?? [], colorByNet: j.data?.colorByNet === true }))
+      .then((j) => setDoc({ ...toFlow(j.data), tabs: j.tabs ?? [] }))
       .catch((e) => setError(String(e)));
   }, []);
   if (error) return <div id="nw-render" data-ready="error" style={{ padding: 20 }}>Couldn't load the canvas: {error}</div>;
@@ -114,9 +114,7 @@ export default function Render() {
     <ReadOnly.Provider value={true}>
       <TabLinksContext.Provider value={{ tabs: doc.tabs, current: canvasId, open: () => undefined }}>
         <ReactFlowProvider>
-          <NetColours.Provider value={doc.colorByNet}>
-            <Shot doc={doc} />
-          </NetColours.Provider>
+          <Shot doc={doc} />
         </ReactFlowProvider>
       </TabLinksContext.Provider>
     </ReadOnly.Provider>

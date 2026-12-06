@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.24.0 - 2026-12-06
+
+### Removed
+- Schematics (0.16.0-0.18.0, design §15): the built-in symbol set, junctions, net labels, rotate
+  and flip, wire routing with hops and split dots, and net colours. Circuits move to a separate
+  perfboard board system (design §20). The 0.23.1 audit found none of these in any stored canvas,
+  template or revision; documents keep whatever keys they have.
+- `GET /api/icons` and MCP `list_icons` no longer return `symbols`; styleAttributes `rotate`,
+  `mirror` and shape `net` are no longer accepted from agents.
+- Agents placing an icon with pins copy its `ports` onto the node themselves again, as before
+  0.16.0. An icon with pins placed from the palette is still an 80×80 borderless node with its
+  ports.
+
+### Fixed
+- The audit's summary said "canvass".
+
 ## 0.23.1 - 2026-12-06
 
 ### Added

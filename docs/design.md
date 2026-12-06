@@ -229,10 +229,11 @@ of editor polish.
 5. **Next, in order** (✅ user, 2026-10-11): ✅ workspace zip export (0.9.0) → ✅ edge corner radius (0.10.0) →
    ✅ node ports (0.11.0) → ✅ icons and built-in set (0.12.0) → ✅ icon creator (0.13.0) →
    ✅ schema nodes (0.14.0) → ✅ versions (0.15.0, §14; ✅ user: per tab, not per schema or per
-   workspace) → ✅ schematic symbols, junctions and net labels (0.16.0, §15) → ✅ schematic wiring
-   (0.17.0, §16) → ✅ colour by net (0.18.0, §17) → ✅ manual edge waypoints (0.19.0, §18) →
-   organisations (built in 0.20.0-0.21.0, removed in 0.22.0, §19).
-6. **Stretch:** marketplace (§11.5), custom roles.
+   workspace) → schematic symbols, wiring and colour by net (0.16.0-0.18.0, removed in 0.24.0,
+   §15) → ✅ manual edge waypoints (0.19.0, §18) → organisations (built in 0.20.0-0.21.0, removed
+   in 0.22.0, §19).
+6. **Next** (✅ user, 2026-12-06): perfboard boards, §20.
+7. **Stretch:** marketplace (§11.5), custom roles.
 
 Full MCP OAuth (§6.2) was pulled forward and shipped as 0.3.0 (✅ user asked for browser sign-in).
 
@@ -264,8 +265,9 @@ updates, style guides, shapes and line styles, templates, tab links, attachments
 `authorize()` with a members table (no sharing UI). 0.7.0 added folders, read-only share links,
 Alembic migrations, CI and the unused-attachment sweep. 0.8.0 added workspace members, 0.9.0 workspace zip
 export, 0.10.0 edge corner radius, 0.11.0 node ports, 0.12.0 icons, 0.13.0 icon creator, 0.14.0
-schema nodes, 0.15.0 versions, 0.16.0 schematic symbols, 0.17.0 schematic wiring, 0.18.0 colour
-by net, 0.19.0 manual edge waypoints; 0.20.0-0.21.0 organisations, removed again in 0.22.0 (§19).
+schema nodes, 0.15.0 versions, 0.16.0-0.18.0 schematics (removed in 0.24.0, §15), 0.19.0 manual
+edge waypoints; 0.20.0-0.21.0 organisations, removed again in 0.22.0 (§19); 0.23.1 the document
+audit (§20).
 Not yet: zip import. Live updates are in-process, so the chart must stay at
 one replica until `events.py` moves to Postgres LISTEN/NOTIFY.
 
@@ -516,7 +518,13 @@ own table, and a cross-tab restore while others edit those tabs.
 Not done: version history in the zip export, a visual diff of lines, workspace-wide snapshots,
 revision cleanup.
 
-## 15. Schematics ✅ (0.16.0, `symbols.py`, `ports.py` orientation, `nodes.tsx` SymbolNode)
+## 15. Schematics: removed (0.24.0)
+
+Built in 0.16.0-0.18.0 and removed in 0.24.0 (✅ user, 2026-12-06): circuits move to the
+perfboard board system (§20), and these keys only ever drew in nodewright. The production audit
+(0.23.1, 2026-12-06) found none of them in any canvas, template or revision. Kept for the record:
+
+### 15.1 Symbols, as built (0.16.0, `symbols.py`, `ports.py` orientation, `nodes.tsx` SymbolNode)
 
 ✅ user, 2026-10-11: symbol library, junctions and net labels now; a schematic-only wiring mode is
 to be discussed once these are in use (it would touch the edge router, which stays as is).
@@ -548,7 +556,7 @@ to be discussed once these are in use (it would touch the edge router, which sta
 Not done: a wiring mode (orthogonal routing that never crosses its own parts, wire-to-wire joins,
 splitting a wire with a junction), net-aware export, multi-unit parts and pin numbers.
 
-## 16. Schematic wiring ✅ (0.17.0, `ui/src/wires.ts`)
+### 15.2 Schematic wiring, as built (0.17.0, `ui/src/wires.ts`)
 
 ✅ user, 2026-10-11: no strict no-crossing rule (dense circuits would become unroutable). The
 user's idea of colouring crossing wires differently was weighed against hops: recolouring would
@@ -585,7 +593,7 @@ follow-up.
 Not done: wire-to-wire joins (attaching a wire to the middle of another), and stored routes for
 other readers.
 
-## 17. Colour by net ✅ (0.18.0, `wires.ts` colours, `edges.tsx` NetColours)
+### 15.3 Colour by net, as built (0.18.0, `wires.ts` colours, `edges.tsx` NetColours)
 
 A document setting, top-level `"colorByNet": true` (kept by `canvas_format` like any unknown
 top-level key), so share links, version previews and agent screenshots match the editor. The
@@ -613,8 +621,7 @@ Not done: agents can't toggle it (no tool sets top-level keys); a legend of nets
   was going unless that doubles back; corner radius applies), and a Catmull-Rom curve for the
   default, leaving and arriving square to the node's side. Edges without waypoints route exactly
   as before.
-- **Wires** (§16) with waypoints get right angles, are placed first, and the automatic wires
-  route around them; hops and dots work as before.
+- **Wires** (§15.2, removed in 0.24.0) with waypoints got right angles and were placed first.
 - **Editing:** a selected line shows a handle per waypoint and a "+" in the middle of each leg
   (a quarter of the way along when there are no waypoints and the line has a label). Drag a
   handle to move it, snapped to the grid when snap is on. Drag a "+" to add a waypoint (a plain
@@ -680,8 +687,10 @@ project calls it through a 33-line loader). It reads a `layout.json`: grid size,
 1. **Audit, then remove §15–17.** `python -m nodewright.audit [--revisions]` (`audit.py`,
    read-only): per canvas, template and revision, the JSON Canvas rules `canvas_format` doesn't
    enforce (colour format, `subpath` `#`, `backgroundStyle`), schematic features in use, and
-   nodewright-only keys. Shipped alone first (0.23.1) and run against production; the removal
-   (0.24.0) follows. The removal deletes code only: documents keep their keys.
+   nodewright-only keys. ✅ Shipped alone first (0.23.1) and run against production on 2026-12-06:
+   35 canvases and 383 revisions, no spec issues and no schematic features in any of them
+   (nodewright-only keys in use: icons, ports, waypoints, lineWidth, cornerRadius, all kept).
+   The removal (0.24.0) deletes code only: documents keep any keys they have.
 2. **Optimizer, headless.** A pure-Python package in the API (`nodewright/boards/`): the tool's
    format, DRC (all violations, with locations, plus body overlap) and router, lifted and
    extended with rip-up-and-reroute, jumpers at a cost, and a placement search over anchors and
