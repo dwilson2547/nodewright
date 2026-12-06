@@ -637,3 +637,64 @@ integrate with closely, dropped orgs too. Sharing stays as §11.1: personal work
 name (editor/viewer), read-only links. Migration `0009` drops the org schema; `0007`/`0008` stay
 because production ran them. Don't re-propose orgs or more role machinery.
 
+
+## 20. Perfboard boards 📐
+
+Proposed and agreed 2026-12-06 (✅ user): a separate board system beside canvases, built from
+the `perfboard-layout` tool, and the §15–17 schematic layer taken out first. The user's picture: a
+library of custom components, dragged onto a perfboard grid, nets connected, then **Optimize**
+sends the board to the server, which comes back with a layout.
+
+### 20.1 The starting tool ✅ (reviewed 2026-12-06)
+
+`meta/SKILLS/perfboard-layout/perfboard-layout` (Python, ~1,100 lines, 5 passing tests; written
+with Gemini for a 20×14 board with 5 modules and 16 nets, "the reference board" below, whose
+project calls it through a 33-line loader). It reads a `layout.json`: grid size, modules placed by `preset` +
+`anchor` + `rotation` (5 presets hardcoded in the script), free pins, axial parts, and nets with
+`connect` holes and orthogonal `tracks`.
+
+- **DRC:** bounds, orthogonal segments, no two nets on one hole, NC pins untouched, net
+  connectivity. Stops at the first error. Does not check module bodies overlapping.
+- **Router:** A* per net with a bend cost, nets in order of size; when a net fails it is moved to
+  the front and everything is retried. No rip-up of other nets, no jumpers.
+- **Render:** Pillow PNGs, top view and mirrored solder view.
+- **No placement search.** Anchors and rotations in the reference board's `layout.json` were chosen by the
+  model, and every track was written by hand; the tool verified and drew them.
+- Measured 2026-12-06 on the reference board: with all tracks removed, `route` fails at `IMU_INT`;
+  with the hand-routed `5V`, `GND` and `3V3_ADO` kept as seeds it routes the other 13 nets and DRC
+  passes.
+
+### 20.2 Decisions
+
+- ✅ user 2026-12-06: remove only the schematic features (§15–17: built-in symbols, junctions,
+  net labels, rotate/mirror, wire routing, colour by net). Ports, icons with ports, the icon
+  creator, schema nodes and waypoints stay.
+- ✅ user 2026-12-06: the canvas audit is part of phase 1.
+- ✅ user 2026-12-06: tracks may jump (a top-side jumper wire), at a penalty.
+- ✅ user 2026-12-06: build order is ours. Chosen: the optimizer is proven on the reference board
+  before the editor is built, since it is the part whose outcome is uncertain and the reason for
+  the feature.
+
+### 20.3 Phases
+
+1. **Audit, then remove §15–17.** `python -m nodewright.audit [--revisions]` (`audit.py`,
+   read-only): per canvas, template and revision, the JSON Canvas rules `canvas_format` doesn't
+   enforce (colour format, `subpath` `#`, `backgroundStyle`), schematic features in use, and
+   nodewright-only keys. Shipped alone first (0.23.1) and run against production; the removal
+   (0.24.0) follows. The removal deletes code only: documents keep their keys.
+2. **Optimizer, headless.** A pure-Python package in the API (`nodewright/boards/`): the tool's
+   format, DRC (all violations, with locations, plus body overlap) and router, lifted and
+   extended with rip-up-and-reroute, jumpers at a cost, and a placement search over anchors and
+   rotations (locked parts and edge constraints respected). Acceptance test: from a scrambled
+   reference-board placement it reaches a layout with no jumpers and no more track than the hand-made one.
+3. **Board tabs and API.** A `kind` column on canvases (`canvas` | `board`), so boards get
+   revisions, versions, leases, live updates, members and share links unchanged. The board
+   format names pins as `part.pin`, not holes, so moving a part keeps its nets; holes are derived.
+   Component library: built-ins (the tool's five) plus per-user components in their own table,
+   like icons. Endpoints for DRC and route. Zip export writes boards as `<tab>.board.json`.
+4. **Board editor.** A grid editor (SVG, not React Flow): drag parts from the library, rotate,
+   connect pins, draw tracks and jumpers, live DRC markers, top/solder view toggle.
+5. **Optimize in the app.** A background job; the result comes back as a preview to accept as a
+   new revision or discard.
+6. **MCP.** Tools to list and define components, create and edit boards, route, optimize and
+   render. PNGs come from the existing render path, not Pillow.

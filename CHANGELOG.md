@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.1 - 2026-12-06
+
+### Added
+- `python -m nodewright.audit [--revisions] [--json]`: a read-only report over every canvas,
+  template and (optionally) past revision of JSON Canvas rules the server doesn't enforce
+  (colour format, file-node `subpath`, group `backgroundStyle`), schematic features in use
+  (design §15–17, to be removed in 0.24.0), and nodewright-only keys. Design §20.
+
 ## 0.23.0 - 2026-10-14
 
 ### Added
